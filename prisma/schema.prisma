@@ -1,0 +1,70 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+//Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Merchant {
+  id         String   @id @default(uuid())
+  name       String
+  email      String   @unique
+  apiKeyHash String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  payments Payment[]
+}
+
+model Payment {
+  id         String   @id @default(uuid())
+  merchantId String
+  amount     Int
+  currency   String   @default("INR")
+  status     String   @default("CREATED")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  attempts PaymentAttempt[]
+}
+
+model Gateway {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  attempts PaymentAttempt[]
+}
+
+model PaymentAttempt {
+  id               String   @id @default(uuid())
+  paymentId        String
+  gatewayId        String
+  status           String   @default("PENDING")
+  gatewayReference String?
+  createdAt        DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id])
+  gateway Gateway @relation(fields: [gatewayId], references: [id])
+}
+
+model WebhookEvent {
+  id        String   @id @default(uuid())
+  gateway   String
+  eventId   String
+  eventType String
+  processed Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([gateway, eventId])
+}
