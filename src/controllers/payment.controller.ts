@@ -69,13 +69,24 @@ const payment = await createPayment(
     });
 
   } catch (error) {
-    console.error("Create payment error:", error);
-
-    res.status(500).json({
+  if (
+    error instanceof Error &&
+    error.message === "IDEMPOTENCY_KEY_REUSED"
+  ) {
+    res.status(409).json({
       status: "error",
-      message: "Internal server error",
+      message: "Idempotency key already used with different payment details",
     });
+    return;
   }
+
+  console.error("Create payment error:", error);
+
+  res.status(500).json({
+    status: "error",
+    message: "Internal server error",
+  });
+}
 }
 
 export async function handleGetPayment(
