@@ -35,5 +35,6 @@ if (!merchant) {
   });
   return;
 }
+req.merchant = merchant;
 next();
 }

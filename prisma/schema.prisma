@@ -24,17 +24,19 @@ model Merchant {
 }
 
 model Payment {
-  id         String   @id @default(uuid())
-  merchantId String
-  amount     Int
-  currency   String   @default("INR")
-  status     String   @default("CREATED")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id             String   @id @default(uuid())
+  merchantId     String
+  amount         Int
+  currency       String   @default("INR")
+  status         String   @default("CREATED")
+  idempotencyKey String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  merchant Merchant @relation(fields: [merchantId], references: [id])
-
+  merchant Merchant         @relation(fields: [merchantId], references: [id])
   attempts PaymentAttempt[]
+
+  @@unique([merchantId, idempotencyKey])
 }
 
 model Gateway {
