@@ -1,14 +1,16 @@
 
 import { Request, Response } from "express";
-import { createPayment } from "../services/payment.service.js";
-import { getPayment } from "../services/payment.service.js";
+import { processWithGateway } from "../services/gateway-orchestrator.service.js";
+import {
+  createPayment,
+  getPayment,
+} from "../services/payment.service.js";
 
 export async function handleCreatePayment(
   req: Request,
   res: Response
 ) {
   try {
-    
     const merchantId = req.merchant?.id;
 
     if (!merchantId) {
@@ -19,10 +21,8 @@ export async function handleCreatePayment(
       return;
     }
 
-    
     const { amount, currency = "INR" } = req.body;
 
-    // 3. Validate amount
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       res.status(400).json({
         status: "error",
@@ -31,7 +31,6 @@ export async function handleCreatePayment(
       return;
     }
 
-   
     if (
       typeof currency !== "string" ||
       !/^[A-Z]{3}$/.test(currency)
@@ -43,50 +42,73 @@ export async function handleCreatePayment(
       return;
     }
 
-    
-   const idempotencyKey = req.headers["idempotency-key"];
+    const idempotencyKey = req.headers["idempotency-key"];
 
-if (typeof idempotencyKey !== "string" || !idempotencyKey.trim()) {
-  res.status(400).json({
-    status: "error",
-    message: "Idempotency-Key header is required",
-  });
-  return;
-}
+    if (
+      typeof idempotencyKey !== "string" ||
+      !idempotencyKey.trim()
+    ) {
+      res.status(400).json({
+        status: "error",
+        message: "Idempotency-Key header is required",
+      });
+      return;
+    }
 
-const payment = await createPayment(
-  merchantId,
-  amount,
-  currency,
-  idempotencyKey
-);
+    const result = await createPayment(
+      merchantId,
+      amount,
+      currency,
+      idempotencyKey
+    );
 
-    
-    res.status(201).json({
+    const { payment, isNew } = result;
+
+    let gatewayResult = null;
+
+    if (isNew) {
+      gatewayResult = await processWithGateway(
+        payment.id,
+        amount,
+        currency
+      );
+    }
+
+    const updatedPayment = await getPayment(
+      payment.id,
+      merchantId
+    );
+
+    res.status(isNew ? 201 : 200).json({
       status: "success",
-      message: "Payment created successfully",
-      data: payment,
+      message: isNew
+        ? "Payment processed successfully"
+        : "Existing payment returned",
+      data: {
+        payment: updatedPayment,
+        gateway: gatewayResult,
+      },
     });
-
   } catch (error) {
-  if (
-    error instanceof Error &&
-    error.message === "IDEMPOTENCY_KEY_REUSED"
-  ) {
-    res.status(409).json({
+    if (
+      error instanceof Error &&
+      error.message === "IDEMPOTENCY_KEY_REUSED"
+    ) {
+      res.status(409).json({
+        status: "error",
+        message:
+          "Idempotency key already used with different payment details",
+      });
+      return;
+    }
+
+    console.error("Create payment error:", error);
+
+    res.status(500).json({
       status: "error",
-      message: "Idempotency key already used with different payment details",
+      message: "Internal server error",
     });
-    return;
   }
-
-  console.error("Create payment error:", error);
-
-  res.status(500).json({
-    status: "error",
-    message: "Internal server error",
-  });
-}
 }
 
 export async function handleGetPayment(
@@ -113,7 +135,10 @@ export async function handleGetPayment(
       return;
     }
 
-    const payment = await getPayment(paymentId, merchantId);
+    const payment = await getPayment(
+      paymentId,
+      merchantId
+    );
 
     if (!payment) {
       res.status(404).json({
@@ -125,10 +150,13 @@ export async function handleGetPayment(
 
     res.status(200).json({
       status: "success",
-      data: payment,
+      data: {
+        payment,
+      },
     });
   } catch (error) {
     console.error("Get payment error:", error);
+
     res.status(500).json({
       status: "error",
       message: "Internal server error",

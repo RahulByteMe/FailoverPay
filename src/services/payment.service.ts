@@ -25,7 +25,10 @@ export async function createPayment(
       throw new Error("IDEMPOTENCY_KEY_REUSED");
     }
 
-    return existingPayment;
+    return {
+  payment: existingPayment,
+  isNew: false,
+};
   }
 
  
@@ -39,7 +42,10 @@ export async function createPayment(
       },
     });
 
-    return payment;
+    return {
+  payment,
+  isNew: true,
+};
   } catch (error) {
     
     if (
@@ -63,7 +69,10 @@ export async function createPayment(
           throw new Error("IDEMPOTENCY_KEY_REUSED");
         }
 
-        return payment;
+        return {
+  payment,
+  isNew: false,
+};
       }
     }
 
