@@ -1,4 +1,5 @@
 import { prisma } from "../config/database.js";
+import { Prisma } from "../generated/prisma/client.js";
 
 export async function createPayment(
   merchantId: string,
@@ -6,37 +7,68 @@ export async function createPayment(
   currency: string,
   idempotencyKey: string
 ) {
-
-    const existingPayment = await prisma.payment.findUnique({
-  where: {
-    merchantId_idempotencyKey: {
-      merchantId,
-      idempotencyKey,
-    },
-  },
-});
-
-if (existingPayment) {
-  if (
-    existingPayment.amount !== amount ||
-    existingPayment.currency !== currency
-  ) {
-    throw new Error("IDEMPOTENCY_KEY_REUSED");
-  }
-
-  return existingPayment;
-}
-
-  const payment = await prisma.payment.create({
-    data: {
-      merchantId,
-      amount,
-      currency,
-      idempotencyKey,
+  
+  const existingPayment = await prisma.payment.findUnique({
+    where: {
+      merchantId_idempotencyKey: {
+        merchantId,
+        idempotencyKey,
+      },
     },
   });
 
-  return payment;
+  if (existingPayment) {
+    if (
+      existingPayment.amount !== amount ||
+      existingPayment.currency !== currency
+    ) {
+      throw new Error("IDEMPOTENCY_KEY_REUSED");
+    }
+
+    return existingPayment;
+  }
+
+ 
+  try {
+    const payment = await prisma.payment.create({
+      data: {
+        merchantId,
+        amount,
+        currency,
+        idempotencyKey,
+      },
+    });
+
+    return payment;
+  } catch (error) {
+    
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const payment = await prisma.payment.findUnique({
+        where: {
+          merchantId_idempotencyKey: {
+            merchantId,
+            idempotencyKey,
+          },
+        },
+      });
+
+      if (payment) {
+        if (
+          payment.amount !== amount ||
+          payment.currency !== currency
+        ) {
+          throw new Error("IDEMPOTENCY_KEY_REUSED");
+        }
+
+        return payment;
+      }
+    }
+
+    throw error;
+  }
 }
 
 export async function getPayment(
@@ -46,7 +78,7 @@ export async function getPayment(
   const payment = await prisma.payment.findFirst({
     where: {
       id: paymentId,
-      merchantId: merchantId,
+      merchantId,
     },
   });
 
