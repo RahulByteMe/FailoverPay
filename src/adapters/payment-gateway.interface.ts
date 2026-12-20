@@ -1,3 +1,8 @@
+export type GatewayPaymentStatus =
+  | "SUCCESS"
+  | "DECLINED"
+  | "UNKNOWN";
+
 export interface PaymentGateway {
   name: string;
 
@@ -8,7 +13,7 @@ export interface PaymentGateway {
 }
 
 export interface PaymentGatewayResponse {
-  success: boolean;
+  status: GatewayPaymentStatus;
   gatewayReference?: string;
   message?: string;
 }

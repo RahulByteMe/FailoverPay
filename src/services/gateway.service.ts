@@ -5,9 +5,7 @@ export async function getActiveGateways() {
     where: {
       isActive: true,
     },
-    orderBy: {
-      createdAt: "asc",
-    },
+    orderBy: { name: "asc" },
   });
 
 }

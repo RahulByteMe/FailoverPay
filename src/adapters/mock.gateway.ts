@@ -13,7 +13,7 @@ export class MockGateway implements PaymentGateway {
     console.log(`Processing ₹${amount / 100} ${currency}`);
 
     return {
-      success: true,
+      status: "SUCCESS",
       gatewayReference: `mock_${Date.now()}`,
       message: "Payment successful",
     };
