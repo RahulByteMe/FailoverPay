@@ -93,3 +93,19 @@ export async function getPayment(
 
   return payment;
 }
+
+export async function claimPaymentProcessing(
+  paymentId: string
+) {
+  const result = await prisma.payment.updateMany({
+    where: {
+      id: paymentId,
+      status: "CREATED",
+    },
+    data: {
+      status: "PROCESSING",
+    },
+  });
+
+  return result.count === 1;
+}

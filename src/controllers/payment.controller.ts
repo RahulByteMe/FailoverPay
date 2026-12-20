@@ -4,6 +4,7 @@ import { processWithGateway } from "../services/gateway-orchestrator.service.js"
 import {
   createPayment,
   getPayment,
+  claimPaymentProcessing,
 } from "../services/payment.service.js";
 
 export async function handleCreatePayment(
@@ -67,12 +68,16 @@ export async function handleCreatePayment(
     let gatewayResult = null;
 
     if (isNew) {
-      gatewayResult = await processWithGateway(
-        payment.id,
-        amount,
-        currency
-      );
-    }
+  const claimed = await claimPaymentProcessing(payment.id);
+
+  if (claimed) {
+    gatewayResult = await processWithGateway(
+      payment.id,
+      amount,
+      currency
+    );
+  }
+}
 
     const updatedPayment = await getPayment(
       payment.id,
