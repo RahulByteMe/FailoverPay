@@ -2,6 +2,7 @@ import { prisma } from "../config/database.js";
 import { getActiveGateways } from "./gateway.service.js";
 import { MockGateway } from "../adapters/mock.gateway.js";
 import { MockDeclineGateway } from "../adapters/mock-decline.gateway.js";
+import { MockUnknownGateway } from "../adapters/mock-unknown.gateway.js";
 
 export async function processWithGateway(
   paymentId: string,
@@ -23,6 +24,10 @@ export async function processWithGateway(
       selectedGateway.name === "MOCK_DECLINE_GATEWAY"
     ) {
       gateway = new MockDeclineGateway();
+    } else if (
+      selectedGateway.name === "MOCK_UNKNOWN_GATEWAY"
+    ) {
+      gateway = new MockUnknownGateway();
     } else {
       continue;
     }
@@ -81,4 +86,4 @@ export async function processWithGateway(
     status: "DECLINED",
     message: "All available gateways declined the payment",
   };
-}
+} 
