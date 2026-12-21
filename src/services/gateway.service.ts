@@ -5,21 +5,24 @@ export async function getActiveGateways() {
     where: {
       isActive: true,
     },
-    orderBy: { name: "asc" },
+    orderBy: { priority: "asc" },
   });
 
 }
 
-export async function registerGateway(name: string) {
+export async function registerGateway(
+  name: string,
+  priority: number
+) {
   return prisma.gateway.upsert({
-    where: {
-      name,
-    },
+    where: { name },
     update: {
       isActive: true,
+      priority,
     },
     create: {
       name,
+      priority,
     },
   });
 }

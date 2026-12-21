@@ -43,6 +43,7 @@ model Gateway {
   id        String   @id @default(uuid())
   name      String   @unique
   isActive  Boolean  @default(true)
+  priority Int @default(1)
   createdAt DateTime @default(now())
 
   attempts PaymentAttempt[]
