@@ -50,7 +50,6 @@ export async function processWebhookEvent(
 ): Promise<WebhookProcessResult> {
   const gateway = event.gateway.toUpperCase();
 
-  // Persist event with unique (gateway, eventId) constraint to deduplicate
   let eventRecord;
   try {
     eventRecord = await prisma.webhookEvent.create({

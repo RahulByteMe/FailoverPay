@@ -3,8 +3,8 @@ import {
   handleCreatePayment,
   handleGetPayment,
   handleListPayments,
-  handleReconcilePayment,
 } from "../controllers/payment.controller.js";
+import { handleReconcilePayment } from "../controllers/payment-reconcile.controller.js";
 import { authenticateMerchant } from "../middleware/auth.middleware.js";
 
 const router = Router();

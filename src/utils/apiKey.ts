@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from "crypto";
 
 export function generateApiKey(): string {
-  return `fp_test_${randomBytes(32).toString("hex")}`;// bcz we r using test mode gateways so we r giving fp_test_ prefix
+  return `fp_test_${randomBytes(32).toString("hex")}`;
 }
 
 export function hashApiKey(apiKey: string): string {

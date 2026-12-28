@@ -56,7 +56,6 @@ export async function processWithGateway(
     }
 
     if (result.status === "UNKNOWN") {
-      // Stop failover immediately on ambiguous outcome to avoid duplicate charges
       await prisma.payment.update({
         where: { id: paymentId },
         data: { status: "UNKNOWN" },

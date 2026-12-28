@@ -9,8 +9,6 @@ export function createApp() {
 
   app.use(cors());
 
-  // Webhook routes MUST be mounted before express.json() so raw body bytes
-  // are preserved for HMAC signature verification.
   app.use("/api/v1/webhooks", webhookRoutes);
 
   app.use(express.json());

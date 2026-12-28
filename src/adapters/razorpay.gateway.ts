@@ -87,14 +87,12 @@ export class RazorpayGateway implements PaymentGateway {
         };
       }
 
-      // 5xx responses are ambiguous — do not blindly fail over
       return {
         status: "UNKNOWN",
         gatewayReference: body.id,
         message: `Razorpay server error (${response.status}): outcome unknown`,
       };
     } catch (error) {
-      // Timeout, abort, or network failure is ambiguous
       const reason =
         error instanceof Error ? error.message : "Network error";
       return {

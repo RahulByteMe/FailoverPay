@@ -1,14 +1,12 @@
 import { Request, Response } from "express";
-import {
-  processWithGateway,
-  reconcileUnknownPayment,
-} from "../services/gateway-orchestrator.service.js";
+import { processWithGateway } from "../services/gateway-orchestrator.service.js";
 import {
   createPayment,
   getPayment,
   listPayments,
   claimPaymentProcessing,
 } from "../services/payment.service.js";
+import { validateCreatePaymentInput } from "../utils/paymentValidation.js";
 
 export async function handleCreatePayment(
   req: Request,
@@ -25,48 +23,27 @@ export async function handleCreatePayment(
       return;
     }
 
-    const { amount, currency = "INR" } = req.body ?? {};
+    const validation = validateCreatePaymentInput(
+      req.body,
+      req.headers["idempotency-key"]
+    );
 
-    if (!Number.isSafeInteger(amount) || amount <= 0) {
+    if (!validation.ok) {
       res.status(400).json({
         status: "error",
-        message: "Amount must be a positive integer in paise",
+        message: validation.message,
       });
       return;
     }
 
-    if (
-      typeof currency !== "string" ||
-      !/^[A-Z]{3}$/.test(currency)
-    ) {
-      res.status(400).json({
-        status: "error",
-        message: "Invalid currency code",
-      });
-      return;
-    }
+    const { amount, currency, idempotencyKey } = validation.data;
 
-    const idempotencyKey = req.headers["idempotency-key"];
-
-    if (
-      typeof idempotencyKey !== "string" ||
-      !idempotencyKey.trim()
-    ) {
-      res.status(400).json({
-        status: "error",
-        message: "Idempotency-Key header is required",
-      });
-      return;
-    }
-
-    const result = await createPayment(
+    const { payment, isNew } = await createPayment(
       merchantId,
       amount,
       currency,
-      idempotencyKey.trim()
+      idempotencyKey
     );
-
-    const { payment, isNew } = result;
 
     let gatewayResult = null;
 
@@ -82,10 +59,7 @@ export async function handleCreatePayment(
       }
     }
 
-    const updatedPayment = await getPayment(
-      payment.id,
-      merchantId
-    );
+    const updatedPayment = await getPayment(payment.id, merchantId);
 
     res.status(isNew ? 201 : 200).json({
       status: "success",
@@ -98,10 +72,7 @@ export async function handleCreatePayment(
       },
     });
   } catch (error) {
-    if (
-      error instanceof Error &&
-      error.message === "IDEMPOTENCY_KEY_REUSED"
-    ) {
+    if (error instanceof Error && error.message === "IDEMPOTENCY_KEY_REUSED") {
       res.status(409).json({
         status: "error",
         message:
@@ -110,10 +81,7 @@ export async function handleCreatePayment(
       return;
     }
 
-    if (
-      error instanceof Error &&
-      error.message === "NO_ACTIVE_GATEWAY"
-    ) {
+    if (error instanceof Error && error.message === "NO_ACTIVE_GATEWAY") {
       res.status(503).json({
         status: "error",
         message: "No active payment gateway is configured",
@@ -154,10 +122,7 @@ export async function handleGetPayment(
       return;
     }
 
-    const payment = await getPayment(
-      paymentId,
-      merchantId
-    );
+    const payment = await getPayment(paymentId, merchantId);
 
     if (!payment) {
       res.status(404).json({
@@ -169,9 +134,7 @@ export async function handleGetPayment(
 
     res.status(200).json({
       status: "success",
-      data: {
-        payment,
-      },
+      data: { payment },
     });
   } catch (error) {
     console.error("Get payment error:", error);
@@ -208,60 +171,10 @@ export async function handleListPayments(
 
     res.status(200).json({
       status: "success",
-      data: {
-        payments,
-      },
+      data: { payments },
     });
   } catch (error) {
     console.error("List payments error:", error);
-
-    res.status(500).json({
-      status: "error",
-      message: "Internal server error",
-    });
-  }
-}
-
-export async function handleReconcilePayment(
-  req: Request,
-  res: Response
-) {
-  try {
-    const merchantId = req.merchant?.id;
-    const paymentId = req.params.paymentId;
-
-    if (!merchantId) {
-      res.status(401).json({
-        status: "error",
-        message: "Merchant authentication required",
-      });
-      return;
-    }
-
-    if (typeof paymentId !== "string") {
-      res.status(400).json({
-        status: "error",
-        message: "Invalid payment ID",
-      });
-      return;
-    }
-
-    const result = await reconcileUnknownPayment(paymentId, merchantId);
-
-    if (result.outcome === "NOT_FOUND") {
-      res.status(404).json({
-        status: "error",
-        message: "Payment not found",
-      });
-      return;
-    }
-
-    res.status(200).json({
-      status: "success",
-      data: result,
-    });
-  } catch (error) {
-    console.error("Reconcile payment error:", error);
 
     res.status(500).json({
       status: "error",
