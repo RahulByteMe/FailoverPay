@@ -3,6 +3,12 @@ export type GatewayPaymentStatus =
   | "DECLINED"
   | "UNKNOWN";
 
+export interface PaymentGatewayResponse {
+  status: GatewayPaymentStatus;
+  gatewayReference?: string;
+  message?: string;
+}
+
 export interface PaymentGateway {
   name: string;
 
@@ -10,10 +16,8 @@ export interface PaymentGateway {
     amount: number,
     currency: string
   ): Promise<PaymentGatewayResponse>;
-}
 
-export interface PaymentGatewayResponse {
-  status: GatewayPaymentStatus;
-  gatewayReference?: string;
-  message?: string;
+  checkStatus?(
+    gatewayReference: string
+  ): Promise<PaymentGatewayResponse>;
 }

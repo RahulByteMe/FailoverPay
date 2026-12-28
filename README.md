@@ -2,50 +2,98 @@
 
 Backend-first payment orchestration system with controlled payment-gateway failover.
 
-> **Project status:** Planning and backend implementation in progress. This repository is an educational engineering project, not a licensed payment aggregator or a production-ready payment processor.
+> **Project status:** Backend MVP complete with automated unit and HTTP integration tests. This repository is an educational engineering project, not a licensed payment aggregator or a production-ready payment processor.
 
 ## Overview
 
-FailoverPay aims to provide merchants with one unified API for initiating and tracking payments across multiple payment gateways. It uses a gateway-adapter architecture, records every payment attempt, and applies conservative failover rules to reduce the risk of duplicate charges.
+FailoverPay provides merchants with one unified API for initiating and tracking payments across multiple payment gateways. It uses a gateway-adapter architecture, records every payment attempt, verifies raw-body webhooks, and applies conservative failover rules to reduce the risk of duplicate charges.
 
-## Planned technology stack
+## Technology stack
 
-- Node.js, Express, TypeScript
-- PostgreSQL and Prisma
-- Jest or Vitest with Supertest
-- Razorpay Test Mode and a deterministic Mock Gateway
+- Node.js, Express 5, TypeScript
+- PostgreSQL and Prisma 7 (`@prisma/adapter-pg`)
+- Node built-in test runner (`node:test`) with `tsx`
+- Razorpay Test Mode adapter and deterministic Mock Gateways
 
-## MVP scope
+## Features implemented
 
-- Merchant API-key authentication
-- Create-payment and retrieve-payment APIs
-- Idempotency for merchant payment requests
-- Gateway adapter interface and deterministic mock gateway
-- Razorpay test-mode integration
-- Verified webhook handling
-- Explicit payment state machine and attempt history
-- Safe failover only when a failure is definitive
-- Automated tests and API documentation
+- Merchant API-key authentication (`Authorization: Bearer fp_test_...`) with SHA-256 hashing
+- Create payment (`POST /api/v1/payments`), list payments (`GET /api/v1/payments`), and retrieve payment with attempt history (`GET /api/v1/payments/:paymentId`)
+- Idempotency enforcement via database unique `(merchantId, idempotencyKey)` and atomic processing guard
+- Merchant-scoped reads and strict merchant isolation
+- Database-driven gateway priority and adapter registry (`MOCK_GATEWAY`, `MOCK_DECLINE_GATEWAY`, `MOCK_UNKNOWN_GATEWAY`, `RAZORPAY`)
+- Controlled failover: fails over on definitive `DECLINED`, stops immediately on ambiguous `UNKNOWN`
+- Reconciliation endpoint (`POST /api/v1/payments/:paymentId/reconcile`) for `UNKNOWN` payments via provider status lookup
+- Raw-body HMAC-SHA256 webhook verification (`POST /api/v1/webhooks/:gateway`) with `WebhookEvent` deduplication
+- Explicit payment state machine (`CREATED -> PROCESSING -> SUCCESS | DECLINED | UNKNOWN -> SUCCESS | DECLINED`)
+- Consistent JSON error handling (including 400 for malformed JSON and 404 for unknown routes)
+- 24 automated unit and HTTP integration tests
 
-The first milestone is backend-only. A frontend/dashboard is intentionally deferred.
+## Environment variables
 
-## High-level flow
+Create a `.env` file in the project root:
 
-1. A merchant sends a payment request with an idempotency key.
-2. FailoverPay authenticates the merchant and validates the request.
-3. The payment service creates or retrieves the idempotent payment record.
-4. A gateway adapter submits the payment and records the attempt.
-5. The payment status is updated using the gateway response and verified webhooks.
-6. The merchant retrieves the payment status through the unified API.
+```env
+DATABASE_URL="postgresql://user:password@localhost:5432/failoverpay"
+PORT=3000
+WEBHOOK_SECRET="fp_test_webhook_secret"
+
+# Optional: Razorpay Test Mode credentials
+RAZORPAY_KEY_ID="rzp_test_..."
+RAZORPAY_KEY_SECRET="..."
+RAZORPAY_WEBHOOK_SECRET="..."
+```
+
+## Local development
+
+```bash
+npm install
+npx prisma generate
+npx prisma migrate deploy
+npx tsx src/services/registerGateways.ts
+npm run dev
+```
+
+## Scripts
+
+- `npm run dev` — start dev server with hot reload (`tsx watch src/server.ts`)
+- `npm run build` — compile TypeScript to `dist/`
+- `npm start` — run compiled production server
+- `npm test` — run all unit and HTTP integration tests
+
+## API endpoints
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| `GET` | `/health` | None | Service health check |
+| `GET` | `/test-auth` | Bearer API Key | Verify merchant authentication |
+| `POST` | `/api/v1/payments` | Bearer API Key + `Idempotency-Key` | Create and process a payment (amount in integer paise) |
+| `GET` | `/api/v1/payments` | Bearer API Key | List payments for authenticated merchant |
+| `GET` | `/api/v1/payments/:paymentId` | Bearer API Key | Retrieve a payment and its gateway attempts |
+| `POST` | `/api/v1/payments/:paymentId/reconcile` | Bearer API Key | Resolve an `UNKNOWN` payment via provider status lookup |
+| `POST` | `/api/v1/webhooks/:gateway` | HMAC-SHA256 signature header | Receive and deduplicate raw-body gateway webhooks |
+
+### Example: Create payment
+
+```bash
+curl -X POST http://localhost:3000/api/v1/payments \
+  -H "Authorization: Bearer fp_test_your_key" \
+  -H "Idempotency-Key: order-123-attempt-1" \
+  -H "Content-Type: application/json" \
+  -d '{"amount": 15000, "currency": "INR"}'
+```
+
+### Example: Send signed webhook
+
+Compute `HMAC-SHA256(rawBody, WEBHOOK_SECRET)` and send it in `x-webhook-signature` (or `x-razorpay-signature` for Razorpay).
 
 ## Reliability principles
 
-- A timeout or connection reset is an **ambiguous outcome**, not proof of payment failure. Do not blindly retry on another gateway.
-- Resolve ambiguous outcomes through the original gateway's status API or a verified webhook before deciding what to do next.
-- Do not claim exactly-once execution or guarantee that duplicate external charges are impossible.
-- Store money as integer minor units (for example, INR paise).
+- A timeout, connection reset, or 5xx response is an **ambiguous outcome** (`UNKNOWN`), not proof of payment failure. FailoverPay stops failover immediately rather than blindly retrying on another gateway.
+- Ambiguous outcomes are resolved through the original gateway's status lookup (`reconcile`) or a verified webhook.
+- Store money as integer minor units (e.g., INR paise).
 - Scope every merchant-facing payment query to the authenticated merchant.
-- Verify webhook signatures against the raw request body and deduplicate gateway events.
+- Verify webhook signatures against the raw request body before JSON parsing and deduplicate events in the database.
 - Never store raw card data or plaintext API secrets.
 
 ## Documentation
@@ -55,10 +103,6 @@ The first milestone is backend-only. A frontend/dashboard is intentionally defer
 - [Architecture](docs/architecture.md)
 - [API Design](docs/api-design.md)
 - [Logical Database Schema](docs/database-schema.md)
-
-## Local development
-
-Implementation setup instructions will be added as the backend foundation is built. See [ROADMAP.md](ROADMAP.md) for the planned sequence.
 
 ## Disclaimer
 

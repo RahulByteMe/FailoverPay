@@ -7,34 +7,50 @@ export async function authenticateMerchant(
   res: Response,
   next: NextFunction
 ) {
+  try {
     const authHeader = req.headers.authorization;
 
-if (!authHeader || !authHeader.startsWith("Bearer ")) {
-  res.status(401).json({
-    status: "error",
-    message: "API key is missing or invalid"
-  });
-  return;
-}
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      res.status(401).json({
+        status: "error",
+        message: "API key is missing or invalid",
+      });
+      return;
+    }
 
-const apiKey = authHeader.split(" ")[1];
+    const apiKey = authHeader.slice("Bearer ".length).trim();
 
-//find the merchant by hashing the api key
-const apiKeyHash = hashApiKey(apiKey);
+    if (!apiKey) {
+      res.status(401).json({
+        status: "error",
+        message: "API key is missing or invalid",
+      });
+      return;
+    }
 
-const merchant = await prisma.merchant.findUnique({
-  where: {
-    apiKeyHash,
-  },
-});
+    const apiKeyHash = hashApiKey(apiKey);
 
-if (!merchant) {
-  res.status(401).json({
-    status: "error",
-    message: "Invalid API key",
-  });
-  return;
-}
-req.merchant = merchant;
-next();
+    const merchant = await prisma.merchant.findUnique({
+      where: {
+        apiKeyHash,
+      },
+    });
+
+    if (!merchant) {
+      res.status(401).json({
+        status: "error",
+        message: "Invalid API key",
+      });
+      return;
+    }
+
+    req.merchant = merchant;
+    next();
+  } catch (error) {
+    console.error("Authentication error:", error);
+    res.status(500).json({
+      status: "error",
+      message: "Internal server error",
+    });
+  }
 }
